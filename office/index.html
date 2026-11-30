@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://gvfolfzseqwhhimbxgjv.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Choice Safety · Office</title>
+<link rel="stylesheet" href="office.css?v=20261130b">
+</head>
+<body>
+
+<div id="gate" class="gate">
+  <div class="gate-card">
+    <div class="mark">CS</div>
+    <h2>Choice Safety</h2>
+    <p>Office dashboard. Use the same office code you use for the Greiner office page.</p>
+    <form id="gform" autocomplete="off">
+      <label class="gl" for="gcode">Office code</label>
+      <input id="gcode" name="office-code" type="password" autocomplete="off"
+             inputmode="numeric" maxlength="10" required autofocus
+             data-lpignore="true" data-1p-ignore data-form-type="other">
+      <button class="btn btn-gold" id="gsend" type="submit">Sign in</button>
+    </form>
+    <div id="gmsg" class="msg">Enter your office code.</div>
+  </div>
+</div>
+
+<div id="app" class="app hide">
+  <aside class="side">
+    <div class="side-hd">
+      <div class="mark">CS</div>
+      <div><h1>Choice Safety</h1><div class="co" id="coname">Choice</div></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-ft">
+      <div id="who"></div>
+      <div class="small" id="whorole"></div>
+      <button id="gout">Sign out</button>
+    </div>
+  </aside>
+  <main class="main" id="main"></main>
+</div>
+
+<script src="config.js?v=20261130b"></script>
+<script src="office.js?v=20261130b"></script>
+</body>
+</html>
