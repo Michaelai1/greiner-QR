@@ -162,41 +162,68 @@
 
   /* ---------------------------------------------------------------- Overview */
   function pgOverview(d) {
-    var tw = thisWeek(d), pw = past(d);
-    var rec = pw.filter(function (w) { return recordOf(w); });
-    var avg = rec.length ? Math.round(rec.reduce(function (a, w) { return a + crewCount(w); }, 0) / rec.length) : 0;
+    /* Laid out like Peine's Overview (Michael, Nov 29): numbers, Delivery, this week, schedule. No warning banners. */
+    var tw = thisWeek(d), all = weeks(d), crew = d.crew || [];
+    var lead = tw ? leaders(tw) : [], views = tw ? (tw.links || []).filter(function (l) { return l.role === 'observer'; }) : [];
+    var done = lead.filter(function (l) { return l.recorded_at; }).length;
     var twRec = tw ? recordOf(tw) : null;
-    var crew = d.crew || [];
+    var opened = tw ? (tw.links || []).filter(function (l) { return l.opened_at; }).length : 0;
     var html = head('Overview', 'Week of ' + day(d.current_week) + '. All times Indianapolis.');
     html += '<div class="cards">' +
-      kpi(tw ? tw.title : 'Not scheduled', 'this week’s talk', tw ? 'Format: ' + fmtName(tw.format) : 'No talk set for this week', tw ? 'c-grey' : 'c-warn', true) +
-      kpi(tw ? leaders(tw).length : 0, 'supervisors', tw ? 'get the talk by text' : 'nothing sent yet', 'c-grey') +
-      kpi(twRec ? 'Yes' : 'Not yet', 'recorded', twRec ? 'by ' + recordedBy(tw) : 'a supervisor records it for the crew', twRec ? 'c-ok' : 'c-grey') +
-      kpi(twRec ? crewCount(tw) : 0, 'crew on the list', twRec ? 'this week' : 'shows once it is recorded', 'c-grey') +
+      kpi(tw ? tw.title : 'Not scheduled', 'this week’s talk', tw ? 'Format: ' + fmtName(tw.format) : 'No talk set for this week', 'c-grey', true) +
+      kpi(lead.length, 'assigned', plural(lead.length, 'supervisor') + (views.length ? ' + ' + views.length + ' view only' : ''), 'c-grey') +
+      kpi(twRec ? 1 : 0, 'completed', twRec ? 'recorded by ' + recordedBy(tw) + ', ' + plural(crewCount(tw), 'person', 'people') : 'a supervisor records it for the crew', 'c-grey') +
+      kpi(twRec ? 0 : lead.length, 'outstanding', twRec ? 'done for this week' : 'of ' + lead.length + ' assigned', 'c-grey') +
       '</div>';
-    html += '<div class="cards">' +
-      kpi(rec.length + ' / ' + pw.length, 'weeks recorded', pw.length ? 'since ' + day(pw[pw.length - 1].week_start) : 'no past weeks yet', rec.length === pw.length ? 'c-ok' : 'c-warn') +
-      kpi(avg, 'average crew', 'per recorded week', 'c-grey') +
-      kpi(crew.length, 'people on the crew list', 'Choice roster', 'c-grey') +
-      kpi((d.documents || []).length, 'documents', 'Toolbox Talk uploads', 'c-grey') +
-      '</div>';
-    var miss = pw.filter(function (w) { return !recordOf(w); });
-    if (miss.length) {
-      html += '<div class="alert warn"><strong>' + plural(miss.length, 'week was', 'weeks were') + ' not recorded:</strong> ' +
-        esc(miss.map(function (w) { return day(w.week_start); }).join(', ')) + '. Open History to see who got the talk.</div>';
-    }
-    var late = pw.filter(function (w) { return isLate(w, recordOf(w)); });
-    if (late.length) {
-      html += '<div class="alert warn"><strong>Recorded late:</strong> ' + esc(late.map(function (w) {
-        return day(w.week_start) + ' (recorded ' + when(recordOf(w).recorded_at) + ')'; }).join(', ')) + '.</div>';
-    }
-    var rows = weeks(d).slice(0, 6).map(function (w) {
-      var r = recordOf(w);
-      return '<tr>' + td('Week of', '<span class="t-main">' + esc(day(w.week_start)) + '</span>') + td('Talk', esc(w.title)) +
-        td('Recorded', weekPill(d, w, r)) +
-        td('Crew', r ? String(crewCount(w)) : '', 'r num') + '</tr>';
+
+    /* Delivery, read from this week's texts and the last week that went out. */
+    function talkTexts(w) { return (w.links || []).map(function (l) { return firstText(l, 'talk'); }).filter(Boolean); }
+    function remTexts(w) { return (w.links || []).map(function (l) { return firstText(l, 'reminder'); }).filter(Boolean); }
+    function timeOf(v) { return fmt(v, { hour: 'numeric', minute: '2-digit' }); }
+    var twTalk = tw ? talkTexts(tw) : [], twRem = tw ? remTexts(tw) : [];
+    var live = twTalk.some(function (t) { return t.status === 'scheduled' || t.status === 'sent' || t.status === 'sending'; });
+    var nextT = null, nextW = null, lastW = null, lastSent = [];
+    all.forEach(function (w) {
+      talkTexts(w).forEach(function (t) {
+        if (t.status === 'scheduled' && (!nextT || new Date(t.send_at) < new Date(nextT.send_at))) { nextT = t; nextW = w; }
+      });
+      var sent = talkTexts(w).filter(function (t) { return t.status === 'sent'; });
+      if (sent.length && (!lastW || w.week_start > lastW.week_start)) { lastW = w; lastSent = sent; }
     });
-    html += panel('Recent weeks', 'Newest first', table([{ t: 'Week of' }, { t: 'Talk' }, { t: 'Recorded' }, { t: 'Crew', r: 1 }], rows,
+    var firstSent = lastSent.slice().sort(function (x, y) { return new Date(x.sent_at || x.send_at) - new Date(y.sent_at || y.send_at); })[0];
+    function kv(k, v) { return '<div class="kv"><span class="k">' + esc(k) + '</span><span class="v">' + v + '</span></div>'; }
+    var dl = kv('Employee delivery', tw ? (live ? 'On' : 'Not released yet') : 'No talk this week') +
+      kv('Weekly schedule', twTalk[0] ? 'Mondays, ' + esc(timeOf(twTalk[0].send_at)) : 'Mondays') +
+      kv('Current Toolbox Talk', tw ? esc(tw.title) : '—') +
+      kv('Active recipients', String((tw && tw.links || []).length)) +
+      kv('Reminders', twRem[0] ? esc(timeOf(twRem[0].send_at)) + ' if nobody has recorded it' : 'Off') +
+      kv('Next scheduled delivery', nextT ? esc(when(nextT.send_at) + ' · ' + nextW.title) : 'Nothing scheduled') +
+      kv('Last delivery', lastW ? esc(when(firstSent.sent_at || firstSent.send_at) + ' · ' + lastSent.length + ' sent') : 'None yet');
+    html += panel('Delivery', 'Read from the database. Supervisors get the talk by text and record it for their crew.', dl);
+
+    html += '<div class="cards">' +
+      kpi(crew.length, 'crew members', 'on the Choice roster', 'c-grey') +
+      kpi(lead.length, 'supervisors', 'record the talk for the crew', 'c-grey') +
+      kpi(views.length, 'view only', 'get a copy of the talk', 'c-grey') +
+      kpi((d.documents || []).length, 'current documents', 'Toolbox Talk uploads', 'c-grey') +
+      '</div>';
+
+    var rows = (tw ? tw.links || [] : []).map(function (l) {
+      var st = l.role === 'observer' ? (l.opened_at ? 'Opened' : 'Not opened') : l.recorded_at ? 'Recorded' : l.opened_at ? 'Opened' : 'Not opened';
+      return '<tr>' + td('Person', '<span class="t-main">' + esc(l.name) + '</span>') + td('Role', esc(roleName(l))) +
+        td('Status', pill(st === 'Recorded' ? 'p-ok' : 'p-grey', st)) + td('Opened', l.opened_at ? esc(when(l.opened_at)) : '—') + '</tr>';
+    });
+    html += panel('This week', opened + ' opened · ' + (twRec ? 1 : 0) + ' recorded',
+      table([{ t: 'Person' }, { t: 'Role' }, { t: 'Status' }, { t: 'Opened' }], rows, 'No talk has gone out this week yet.', 'hist') +
+      (rows.length ? '<div class="small" style="padding:10px 16px"><a href="#talks">See all ' + rows.length + '</a></div>' : ''), true);
+
+    var sched = all.map(function (w) {
+      var st = w.week_start === d.current_week ? 'Current week' : w.week_start > d.current_week ? 'Scheduled'
+        : recordOf(w) ? 'Recorded' : talkTexts(w).some(function (t) { return t.status === 'sent'; }) ? 'Sent' : 'Scheduled';
+      return '<tr>' + td('Week of', '<span class="t-main">' + esc(day(w.week_start)) + '</span>') + td('Talk', esc(w.title)) +
+        td('Format', esc(fmtName(w.format))) + td('Status', pill(st === 'Current week' ? 'p-info' : 'p-grey', st)) + '</tr>';
+    });
+    html += panel('Schedule', 'Newest first', table([{ t: 'Week of' }, { t: 'Talk' }, { t: 'Format' }, { t: 'Status' }], sched,
       'No Toolbox Talk has been sent to Choice yet.', 'hist'), true);
     paint(html);
   }
