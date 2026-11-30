@@ -105,7 +105,7 @@
     if (!s) return Promise.reject(Object.assign(new Error('signed out'), { refused: true }));
     S.loading = rpc('cs_choice_office', { p_ticket: s.ticket }).then(function (d) {
       if (!d || !d.ok) throw new Error('unavailable');
-      S.data = d; return d;
+      S.data = d; S.loadedAt = Date.now(); return d;
     }).then(function (d) { S.loading = null; return d; }, function (e) { S.loading = null; throw e; });
     return S.loading;
   }
@@ -138,6 +138,14 @@
   /* Only weeks before the current calendar week can be missed: the week in progress never counts against anyone. */
   function past(d) { var cal = d.calendar_week || d.current_week; return weeks(d).filter(function (w) { return w.week_start < cal; }); }
   function isOpenWeek(d, w) { var cal = d.calendar_week || d.current_week; return w.week_start >= cal; }
+  /* A record made 7 or more days after its week started counts, but is labelled late (Nov 9 was recorded on Nov 16). */
+  function isLate(w, r) { return !!(r && r.recorded_at && (new Date(r.recorded_at) - new Date(w.week_start + 'T00:00:00')) >= 7 * 864e5); }
+  function weekPill(d, w, r) {
+    if (r) return isLate(w, r) ? pill('p-warn', 'Recorded late') : pill('p-ok', 'Recorded');
+    if (!isOpenWeek(d, w)) return pill('p-bad', 'Not recorded');
+    var now = w.week_start === d.current_week || w.week_start === (d.calendar_week || d.current_week);
+    return pill('p-info', now ? 'This week' : 'Coming up');
+  }
   function textStatus(t) {
     if (!t) return pill('p-grey', 'No text');
     if (t.status === 'sent') return pill('p-ok', 'Sent ' + when(t.sent_at || t.send_at));
@@ -145,11 +153,12 @@
     if (t.status === 'held') return pill('p-warn', 'Not released yet');
     if (t.status === 'cancelled') return pill('p-grey', t.kind === 'reminder' ? 'Not needed' : 'Cancelled');
     if (t.status === 'failed') return pill('p-bad', 'Did not send');
+    if (t.status === 'sending') return pill('p-info', 'Sending now');
     return pill('p-grey', t.status);
   }
   function firstText(l, kind) { return (l.texts || []).filter(function (t) { return t.kind === kind; })[0] || null; }
   function roleName(l) { return l.role === 'observer' ? 'View only copy' : 'Supervisor'; }
-  function fmtName(f) { return f === 'video' ? 'Video' : f === 'doc' ? 'Document' : (f || ''); }
+  function fmtName(f) { return f === 'video' ? 'Video' : f === 'doc' ? 'Document' : f === 'guided' ? 'Guided' : (f || ''); }
 
   /* ---------------------------------------------------------------- Overview */
   function pgOverview(d) {
@@ -176,10 +185,15 @@
       html += '<div class="alert warn"><strong>' + plural(miss.length, 'week was', 'weeks were') + ' not recorded:</strong> ' +
         esc(miss.map(function (w) { return day(w.week_start); }).join(', ')) + '. Open History to see who got the talk.</div>';
     }
+    var late = pw.filter(function (w) { return isLate(w, recordOf(w)); });
+    if (late.length) {
+      html += '<div class="alert warn"><strong>Recorded late:</strong> ' + esc(late.map(function (w) {
+        return day(w.week_start) + ' (recorded ' + when(recordOf(w).recorded_at) + ')'; }).join(', ')) + '.</div>';
+    }
     var rows = weeks(d).slice(0, 6).map(function (w) {
       var r = recordOf(w);
       return '<tr>' + td('Week of', '<span class="t-main">' + esc(day(w.week_start)) + '</span>') + td('Talk', esc(w.title)) +
-        td('Recorded', r ? pill('p-ok', 'Recorded') : isOpenWeek(d, w) ? pill('p-info', w.week_start === d.current_week ? 'This week' : 'Coming up') : pill('p-bad', 'Not recorded')) +
+        td('Recorded', weekPill(d, w, r)) +
         td('Crew', r ? String(crewCount(w)) : '', 'r num') + '</tr>';
     });
     html += panel('Recent weeks', 'Newest first', table([{ t: 'Week of' }, { t: 'Talk' }, { t: 'Recorded' }, { t: 'Crew', r: 1 }], rows,
@@ -221,7 +235,7 @@
       var r = recordOf(w);
       return '<tr class="click" data-w="' + i + '">' + td('Week of', '<span class="t-main">' + esc(day(w.week_start)) + '</span>') +
         td('Talk', esc(w.title)) + td('Format', esc(fmtName(w.format))) +
-        td('Status', r ? pill('p-ok', 'Recorded') : isOpenWeek(d, w) ? pill('p-info', w.week_start === d.current_week ? 'This week' : 'Coming up') : pill('p-bad', 'Not recorded')) +
+        td('Status', weekPill(d, w, r)) +
         td('Recorded by', r ? esc(recordedBy(w)) : '') + td('When', r ? esc(when(r.recorded_at)) : '') +
         td('Crew', r ? String(crewCount(w)) : '', 'r num') + '</tr>';
     });
@@ -293,7 +307,7 @@
     $$('#nav a').forEach(function (a) { a.className = a.getAttribute('data-tab') === t ? 'on' : ''; });
     closeDrawer();
     if (!S.data) paint('<p class="muted" style="padding:30px 0">Loading…</p>');
-    load().then(function (d) { PAGES[t](d); }).catch(function (e) {
+    load(!S.loadedAt || Date.now() - S.loadedAt > 120000).then(function (d) { PAGES[t](d); }).catch(function (e) {
       if (e.refused) { signedOut('ended'); return; }
       paint('<div class="alert"><strong>Could not load this section.</strong><br>' + esc(e.message) +
         '<br><button class="btn btn-sm" id="retry" style="margin-top:8px">Try again</button></div>');
