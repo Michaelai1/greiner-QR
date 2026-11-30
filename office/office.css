@@ -341,3 +341,12 @@ td.r,th.r{text-align:right}
   .app{grid-template-rows:auto 1fr;align-content:start}
   .nav{flex:none}
 }
+
+/* Sheet look on desktop (Michael, Nov 29: "more like a sheet or Excel"): one line per row, tighter rows, light stripes. */
+@media (min-width:821px){
+  table.hist th,table.hist td{white-space:nowrap;padding:8px 14px;vertical-align:middle}
+  table.hist tbody tr:nth-child(even) td{background:#fafbfc}
+  table.hist tbody tr.click:hover td{background:#f1f4f9}
+  table.hist .t-main{font-weight:500}
+  table.hist .pill{padding:1px 7px}
+}

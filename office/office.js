@@ -206,7 +206,7 @@
       kpi(crew.length, 'crew members', 'on the Choice roster', 'c-grey') +
       kpi(lead.length, 'supervisors', 'record the talk for the crew', 'c-grey') +
       kpi(views.length, 'view only', 'get a copy of the talk', 'c-grey') +
-      kpi((d.documents || []).length, 'current documents', 'Toolbox Talk uploads', 'c-grey') +
+      kpi(T.data ? (T.data.documents || []).filter(function (x) { return x.is_current && !x.archived; }).length : '—', 'current documents', 'in Documents', 'c-grey') +
       '</div>';
 
     var rows = (tw ? tw.links || [] : []).map(function (l) {
@@ -246,6 +246,7 @@
     if (isNaN(x)) return '—';
     return x.toLocaleString('en-US', Object.assign({ timeZone: TZ }, opts || { month: 'short', day: 'numeric', year: 'numeric' }));
   }
+  function pShort(v) { return v ? pDate(v, { month: 'short', day: 'numeric' }) + ', ' + pDate(v, { hour: 'numeric', minute: '2-digit' }) : '—'; }
   function pWhen(v) { return v ? pDate(v, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'; }
   function full(v) { return v ? pDate(v, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
   function dateOnly(iso) { return day(iso) || '—'; }
@@ -780,16 +781,16 @@
     } else {
       html += '<div class="panel"><div class="panel-hd"><div><h3>Toolbox Talks</h3><div class="sub">Open a talk for who recorded it, ' +
         'the crew on the list, each person’s record, the original document and a printable completion record.</div></div></div>' +
-        '<div class="panel-bd flush">' + hTable(['Talk', 'Week of', 'Sent', 'Recipients', 'Opened', 'Recorded by', 'Crew', 'Status', 'Delivery'],
+        '<div class="panel-bd flush">' + hTable(['Talk', 'Week of', 'Sent', 'Recipients', 'Opened', 'Recorded', 'Crew', 'Completion', 'Delivery'],
           talks.map(function (t) {
             var s = t.sum;
             return '<tr class="click" data-talk="' + esc(t.schedule_id) + '">' +
-              td('Talk', '<span class="t-main">' + esc(t.title) + '</span>') + td('Week of', esc(dateOnly(t.week_start))) +
-              td('Sent', esc(s.sentAt ? pWhen(s.sentAt) : s.schedAt ? 'Goes ' + pWhen(s.schedAt) : '—')) +
+              td('Talk', '<span class="t-main">' + esc(t.title) + '</span>') + td('Week of', esc(t.week_start ? pDate(t.week_start + 'T12:00:00', { month: 'short', day: 'numeric' }) : '—')) +
+              td('Sent', esc(s.sentAt ? pShort(s.sentAt) : s.schedAt ? pShort(s.schedAt) : '—')) +
               td('Recipients', esc(String(s.recipients)), 'num') + td('Opened', esc(String(s.opened)), 'num') +
-              td('Recorded by', s.by.length ? esc(s.by.join(', ')) : '<span class="muted">—</span>') +
+              td('Recorded', esc(String(s.by.length)), 'num') +
               td('Crew', s.first ? esc(String(s.crew.length)) : '—', 'num') +
-              td('Status', s.week) + td('Delivery', deliveryPill(s)) + '</tr>';
+              td('Completion', s.first ? 'Done' : (s.sentAt && s.week.indexOf('This week') < 0 ? 'Not done' : '—')) + td('Delivery', deliveryPill(s)) + '</tr>';
           }), 'No talk matches those filters.') + '</div></div>';
     }
     paint(html);
@@ -1009,14 +1010,15 @@
           return '<option value="' + o[0] + '"' + (TR.status === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
         (q || TR.status ? '<span class="small muted">' + people.length + ' of ' + X.emp.length + '</span>' : ''));
       html += '<div class="panel"><div class="panel-bd flush">' + table([{ t: 'Person' }, { t: 'Role' }, { t: 'Records', r: 1 },
-          { t: 'Talks attended', r: 1 }, { t: 'Next expiry' }, { t: 'Status', r: 1 }],
+          { t: 'Next expiry' }, { t: 'Expires' }, { t: 'Status', r: 1 }],
         people.map(function (e) {
           var st = empStatus(e.id), nx = nextExpiry(e.id), n = (byEmp[e.id] || []).length, att = attendanceOf(D, e.name);
           return '<tr class="click" data-person="' + esc(e.id) + '">' +
-            td('Person', '<span class="t-main">' + esc(e.name) + '</span>' + (e.active ? '' : '<div class="t-sub">Inactive</div>')) +
-            td('Role', esc(e.classification || '—') + '<div class="t-sub">' + esc(roleSub(e)) + '</div>') +
-            td('Records', String(n), 'r num') + td('Talks attended', String(att.length), 'r num') +
-            td('Next expiry', nx ? esc(nx.name) + '<div class="t-sub">' + esc(dateOnly(nx.expires_on)) + '</div>' : '<span class="muted">—</span>') +
+            td('Person', '<span class="t-main">' + esc(e.name) + '</span>' + (e.active ? '' : ' <span class="muted">(inactive)</span>')) +
+            td('Role', esc(e.classification || '—')) +
+            td('Records', String(n), 'r num') +
+            td('Next expiry', nx ? esc(nx.name) : '<span class="muted">—</span>') +
+            td('Expires', nx ? esc(dateOnly(nx.expires_on)) : '<span class="muted">—</span>') +
             td('Status', pill(st.cls, st.label), 'r') + '</tr>';
         }), q || TR.status ? 'Nobody matches that filter.' : 'No one is on the Choice roster yet.', 'hist') + '</div></div>';
     } else {
@@ -1338,13 +1340,6 @@
       });
       var emptyF = FOLDERS.filter(function (f) { return !folders[f[0]]; });
       if (emptyF.length) html += '<p class="small muted">Empty folders: ' + emptyF.map(function (f) { return esc(f[1]); }).join(', ') + '.</p>';
-    }
-    if ((D.talk_uploads || []).length && !DF.showArchived) {
-      html += panel('Talk files uploaded on the Greiner office page', 'Filed for Choice in the Greiner Talk Library. Open them from that page.',
-        table([{ t: 'Title' }, { t: 'For week of' }, { t: 'Uploaded' }, { t: 'File' }, { t: 'Size', r: 1 }], D.talk_uploads.map(function (x) {
-          return '<tr>' + td('Title', '<span class="t-main">' + esc(x.title) + '</span>') + td('For week of', esc(day(x.planned_week) || '—')) +
-            td('Uploaded', esc(dayTs(x.uploaded_at))) + td('File', esc(x.filename || '')) + td('Size', esc(size(x.size_bytes)), 'r num') + '</tr>';
-        }), '', 'hist'), true);
     }
     paint(html);
     wireSearch('doc-q', function (v) { DF.q = v; tbDocuments(D); });
