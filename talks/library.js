@@ -10,6 +10,8 @@
    OSHA talk's closing sentence, which points to another company's safety
    director). */
 window.TBT_LIBRARY = {
+"Hazard Communication Standard_SDS.pdf": {"title": "Hazard Communication Standard: SDS", "filename": "Hazard Communication Standard_SDS.pdf", "sourceSha256": "07b500fedb5772ceaa2998f9f59759df10851e0d09221f683d7da822d51902c3", "pages": [{"src": "hazcom-sds-nov30/page-01.jpg", "w": 1200, "h": 1553}, {"src": "hazcom-sds-nov30/page-02.jpg", "w": 1200, "h": 1553}], "sections": []},
+"Choice Hazard Communication Standard_SDS.pdf": {"title": "Hazard Communication Standard: SDS", "filename": "Choice Hazard Communication Standard_SDS.pdf", "sourceSha256": "07b500fedb5772ceaa2998f9f59759df10851e0d09221f683d7da822d51902c3", "pages": [{"src": "choice-hazcom-sds-nov30/page-01.jpg", "w": 1200, "h": 1553}, {"src": "choice-hazcom-sds-nov30/page-02.jpg", "w": 1200, "h": 1553}], "sections": []},
 "Proper Lifting Technique (video)": {"title": "2 Minute Toolbox Talk: Proper Lifting Technique", "filename": "Proper Lifting Technique (video)", "video": {"provider": "youtube", "id": "Dcf9bT9DK94", "seconds": 137, "pagePlayer": false}, "pages": [], "sections": []},
 "Choice Proper Lifting Technique (video)": {"title": "2 Minute Toolbox Talk: Proper Lifting Technique", "filename": "Choice Proper Lifting Technique (video)", "video": {"provider": "youtube", "id": "Dcf9bT9DK94", "seconds": 137, "pagePlayer": false}, "pages": [], "sections": []},
 "NIOSH Lifting and Carrying.pdf": {"title": "Materials Handling: Lifting and Carrying", "filename": "NIOSH Lifting and Carrying.pdf", "pages": [{"src": "lifting-carrying-nov16/page-1.jpg", "w": 1237, "h": 1600}, {"src": "lifting-carrying-nov16/page-2.jpg", "w": 1237, "h": 1600}], "sections": []},
