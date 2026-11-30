@@ -235,6 +235,8 @@
      Choice ticket and the viewer list again. Files go into the private bucket cs-choice-office through a one use upload
      slot, and open through a signed link that is minted on the click and lasts 60 seconds. Nothing here sends a text or
      touches a talk link. */
+  /* Signed links are asked for with a 60 second life. The server's 60 seconds limit when a link can be MADE; the life of
+     the link is what this page asks for, which is why it is the shortest that still opens a file. */
   var SIGNED_URL_TTL = 60;
   var T = { data: null, loading: null, at: 0 };
 
@@ -354,8 +356,12 @@
     return '';
   }
   function encPath(p) { return String(p).split('/').map(encodeURIComponent).join('/'); }
+  /* Every storage request carries this tab's Choice ticket: the bucket rules only open a file to the person whose
+     upload slot or 60 second opening it is, and only while their ticket is live and they are on the viewer list. */
   function storageHeaders(extra) {
-    return Object.assign({ apikey: CFG.anonKey, Authorization: 'Bearer ' + CFG.anonKey }, extra || {});
+    var s = getSession();
+    if (!s || !s.ticket) throw Object.assign(new Error('signed out'), { refused: true });
+    return Object.assign({ apikey: CFG.anonKey, Authorization: 'Bearer ' + CFG.anonKey, 'x-choice-ticket': s.ticket }, extra || {});
   }
   /* One file: ask for an upload slot (server checks the ticket, type and size), put the file into it, and hand the
      slot's path to the save call, which checks that the file really arrived. */
@@ -383,7 +389,7 @@
     api('cs_choice_office_file_link', { p_kind: kind, p_id: id }).then(function (g) {
       return fetch(CFG.url + '/storage/v1/object/sign/' + g.bucket + '/' + encPath(g.path), {
         method: 'POST', headers: storageHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ expiresIn: g.seconds || SIGNED_URL_TTL })
+        body: JSON.stringify({ expiresIn: SIGNED_URL_TTL })
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok || !j.signedURL) throw new Error(j.message || 'the file could not be opened');
@@ -1081,8 +1087,9 @@
     var att = attendanceOf(D, e.name);
     var h = '<div class="sec-h">Employee</div>' + kv('Role', esc(e.classification || '—')) + kv('Crew list', esc(roleSub(e))) +
       kv('Active', e.active ? 'Yes' : 'No') + kv('Records on file', esc(String(list.length))) + kv('Talks attended', esc(String(att.length)));
-    h += '<div class="sec-h">Roster</div>' + (e.texted
-      ? '<p class="small muted">' + esc(e.name) + ' gets the weekly talk texts, so ConfirmSafety changes this row (not this page).</p>'
+    h += '<div class="sec-h">Roster</div>' + (e.classification !== 'Field tech'
+      ? '<p class="small muted">' + (e.texted ? esc(e.name) + ' gets the weekly talk texts, so ' : 'Only Field techs are changed here; ') +
+        'ConfirmSafety changes this row (not this page).</p>'
       : e.active
         ? '<p class="small muted">Deactivating takes them off the crew list a supervisor ticks on the talk page. Their records stay.</p>' +
           '<label class="small" for="pr-why">Why are they being deactivated?</label>' +
@@ -1444,7 +1451,7 @@
     h += '<div class="sec-h">File</div><div style="display:flex;gap:8px;flex-wrap:wrap">' +
       '<button class="btn btn-gold" data-open="document" data-id="' + esc(d.id) + '">Open document</button>' +
       '<button class="btn" data-open="document" data-download data-id="' + esc(d.id) + '">Download</button>' +
-      '<button class="btn" id="dv-edit">Edit details</button>' +
+      (d.is_current ? '<button class="btn" id="dv-edit">Edit details</button>' : '') +
       (d.is_current && !d.archived_at ? '<button class="btn" id="dv-replace">Replace with a new version</button>' : '') + '</div>' +
       '<p class="small muted" style="margin-top:8px">The link expires in ' + SIGNED_URL_TTL + ' seconds and is minted when you click, not when this page loads.</p>';
     if (newer.length) h += '<div class="alert warn"><strong>A newer version exists.</strong> This row is kept so the history stays intact.</div>';
@@ -1463,7 +1470,7 @@
         closeDrawer(); toast(to ? 'Document archived.' : 'Document restored.'); refresh();
       }).catch(function (x) { toast(x.message); });
     };
-    $('#dv-edit').onclick = function () { openEditMeta(d); };
+    var ed = $('#dv-edit'); if (ed) ed.onclick = function () { openEditMeta(d); };
     var rp = $('#dv-replace'); if (rp) rp.onclick = function () { openReplace(d); };
   }
   function openEditMeta(d) {
